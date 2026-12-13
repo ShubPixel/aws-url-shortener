@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>URL Shorter — AWS Serverless</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🔗</text></svg>" />
+  <link rel="stylesheet" href="styles.css?v=3" />
+</head>
+<body>
+  <div class="page">
+    <header class="hero">
+      <div class="badge">AWS Serverless · API Gateway + Lambda + DynamoDB</div>
+      <h1>URL <span>Shorter</span></h1>
+      <p class="subtitle">Paste a long link, get a tiny one. Click tracking included.</p>
+    </header>
+
+    <main>
+      <section class="card">
+        <form id="shorten-form" autocomplete="off">
+          <label class="sr-only" for="url">Long URL</label>
+          <div class="input-row">
+            <input
+              id="url"
+              name="url"
+              type="url"
+              inputmode="url"
+              placeholder="https://example.com/a/very/long/link?with=parameters"
+              required
+            />
+            <button id="submit-btn" type="submit">Shorten</button>
+          </div>
+        </form>
+
+        <div id="result" class="result" hidden>
+          <div class="result-label">Your short link</div>
+          <div class="result-row">
+            <a id="short-link" href="#" target="_blank" rel="noopener"></a>
+            <button id="copy-btn" type="button" class="ghost">Copy</button>
+          </div>
+          <div id="original-link" class="original"></div>
+        </div>
+
+        <div id="message" class="message" role="status" hidden></div>
+      </section>
+
+      <section class="stats" id="stats" hidden>
+        <div class="stat">
+          <span id="stat-links">0</span>
+          <label>Links created</label>
+        </div>
+        <div class="stat">
+          <span id="stat-clicks">0</span>
+          <label>Total clicks</label>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <h2>Recent links</h2>
+          <button id="refresh-btn" class="ghost small" type="button">Refresh</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Short code</th>
+                <th>Destination</th>
+                <th class="num">Clicks</th>
+                <th>Created</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="links-body">
+              <tr><td colspan="4" class="empty">Loading…</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <span id="api-status" class="status checking">Checking API…</span>
+    </footer>
+  </div>
+
+  <script src="config.js?v=3"></script>
+  <script src="app.js?v=3"></script>
+</body>
+</html>

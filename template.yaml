@@ -1,0 +1,202 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  URL Shorter - serverless URL shortener built with API Gateway (HTTP API),
+  Lambda, DynamoDB and an S3 static website.
+
+Parameters:
+  Stage:
+    Type: String
+    Default: prod
+    Description: Deployment stage label used in resource names.
+
+Globals:
+  Function:
+    Runtime: python3.12
+    Timeout: 10
+    MemorySize: 128
+    Architectures:
+      - x86_64
+    Environment:
+      Variables:
+        TABLE_NAME: !Ref UrlTable
+        WEBSITE_URL: !GetAtt FrontendBucket.WebsiteURL
+
+Resources:
+  # ------------------------------------------------------------------ #
+  # Database
+  # ------------------------------------------------------------------ #
+  UrlTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub "url-shortener-${Stage}"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: short_code
+          AttributeType: S
+        - AttributeName: entity
+          AttributeType: S
+        - AttributeName: created_at
+          AttributeType: S
+      KeySchema:
+        - AttributeName: short_code
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: links-by-date
+          KeySchema:
+            - AttributeName: entity
+              KeyType: HASH
+            - AttributeName: created_at
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+
+  # ------------------------------------------------------------------ #
+  # API Gateway (HTTP API)
+  # ------------------------------------------------------------------ #
+  UrlApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      StageName: $default
+      CorsConfiguration:
+        AllowOrigins:
+          - "*"
+        AllowMethods:
+          - GET
+          - POST
+          - OPTIONS
+        AllowHeaders:
+          - Content-Type
+
+  # ------------------------------------------------------------------ #
+  # Lambda functions
+  # ------------------------------------------------------------------ #
+  CreateFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub "url-shorter-create-${Stage}"
+      CodeUri: backend/create_short_url/
+      Handler: lambda_function.lambda_handler
+      Description: Validates a URL and stores a new short code.
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref UrlTable
+      Events:
+        Shorten:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref UrlApi
+            Method: POST
+            Path: /shorten
+
+  RedirectFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub "url-shorter-redirect-${Stage}"
+      CodeUri: backend/redirect/
+      Handler: lambda_function.lambda_handler
+      Description: Resolves a short code and returns an HTTP 302 redirect.
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref UrlTable
+      Events:
+        Redirect:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref UrlApi
+            Method: GET
+            Path: /{code}
+        Home:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref UrlApi
+            Method: GET
+            Path: /
+
+  ListFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub "url-shorter-list-${Stage}"
+      CodeUri: backend/list_links/
+      Handler: lambda_function.lambda_handler
+      Description: Returns the 20 most recent links for the dashboard.
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref UrlTable
+      Events:
+        ListLinks:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref UrlApi
+            Method: GET
+            Path: /api/links
+
+  # ------------------------------------------------------------------ #
+  # Frontend (S3 static website)
+  # ------------------------------------------------------------------ #
+  FrontendBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub "url-shorter-${AWS::AccountId}-${AWS::Region}"
+      WebsiteConfiguration:
+        IndexDocument: index.html
+        ErrorDocument: index.html
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: false
+        BlockPublicPolicy: false
+        IgnorePublicAcls: false
+        RestrictPublicBuckets: false
+
+  FrontendBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref FrontendBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: PublicReadForWebsite
+            Effect: Allow
+            Principal: "*"
+            Action: s3:GetObject
+            Resource: !Sub "arn:aws:s3:::${FrontendBucket}/*"
+
+  # ------------------------------------------------------------------ #
+  # Alarms
+  # ------------------------------------------------------------------ #
+  CreateErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: create_short_url Lambda is returning errors.
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref CreateFunction
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+
+Outputs:
+  ApiUrl:
+    Description: API Gateway invoke URL (use as BASE_URL / config.js).
+    Value: !Sub "https://${UrlApi}.execute-api.${AWS::Region}.amazonaws.com"
+
+  ApiId:
+    Description: API Gateway HTTP API id (used to attach a custom domain).
+    Value: !Ref UrlApi
+
+  WebsiteUrl:
+    Description: S3 static website URL - open this in Chrome.
+    Value: !GetAtt FrontendBucket.WebsiteURL
+
+  BucketName:
+    Description: S3 bucket that holds the frontend files.
+    Value: !Ref FrontendBucket
+
+  TableName:
+    Description: DynamoDB table name.
+    Value: !Ref UrlTable
