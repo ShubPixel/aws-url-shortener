@@ -3,36 +3,44 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>URL Shorter — AWS Serverless</title>
+  <title>URL Shortener — AWS Serverless</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🔗</text></svg>" />
-  <link rel="stylesheet" href="styles.css?v=3" />
+  <link rel="stylesheet" href="alpine.css?v=2" />
 </head>
 <body>
-  <div class="page">
-    <header class="hero">
-      <div class="badge">AWS Serverless · API Gateway + Lambda + DynamoDB</div>
-      <h1>URL <span>Shorter</span></h1>
-      <p class="subtitle">Paste a long link, get a tiny one. Click tracking included.</p>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <path id="chain" d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l2-2"/>
+      <path id="copy" d="M15 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h3M10 8h9q2 0 2 2v9q0 2-2 2h-9q-2 0-2-2v-9q0-2 2-2Z"/>
+      <path id="open" d="M6 18 18 6M6 6h12v12"/>
+    </defs>
+  </svg>
+    <header>
+      <strong><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#chain"/></svg>URL Shortener</strong>
+      <img src="aws-logo.png" alt="Amazon Web Services" width="60" height="36" />
     </header>
 
     <main>
-      <section class="card">
-        <form id="shorten-form" autocomplete="off">
-          <label class="sr-only" for="url">Long URL</label>
-          <div class="input-row">
+      <section class="hero">
+        <h1>Shorten your <em>link.</em></h1>
+        <p>Turn long URLs into short links and track every click.</p>
+        <form id="shorten-form" class="glass" autocomplete="off">
+          <label>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#chain"/></svg>
             <input
               id="url"
               name="url"
               type="url"
               inputmode="url"
-              placeholder="https://example.com/a/very/long/link?with=parameters"
+              aria-label="Long URL"
+              placeholder="Paste your long URL here"
               required
             />
-            <button id="submit-btn" type="submit">Shorten</button>
-          </div>
+          </label>
+          <button id="submit-btn" type="submit"><span>Shorten</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
         </form>
 
-        <div id="result" class="result" hidden>
+        <div id="result" class="glass" aria-live="polite" hidden>
           <div class="result-label">Your short link</div>
           <div class="result-row">
             <a id="short-link" href="#" target="_blank" rel="noopener"></a>
@@ -41,30 +49,23 @@
           <div id="original-link" class="original"></div>
         </div>
 
-        <div id="message" class="message" role="status" hidden></div>
+        <div id="message" class="glass" role="status" hidden></div>
       </section>
 
-      <section class="stats" id="stats" hidden>
-        <div class="stat">
-          <span id="stat-links">0</span>
-          <label>Links created</label>
-        </div>
-        <div class="stat">
-          <span id="stat-clicks">0</span>
-          <label>Total clicks</label>
-        </div>
-      </section>
-
-      <section class="card">
+      <section class="glass history">
         <div class="card-head">
           <h2>Recent links</h2>
-          <button id="refresh-btn" class="ghost small" type="button">Refresh</button>
+          <div id="stats" hidden>
+            <span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#chain"/></svg><b id="stat-links">0</b> links</span>
+            <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9l12 5-5 2-2 5zM4 4l2 2M3 10h2M10 3v2M16 4l-2 2M4 16l2-2"/></svg><b id="stat-clicks">0</b> clicks</span>
+          </div>
         </div>
+        <p class="privacy">Only links you create in this tab are visible to you. Other links are masked.</p>
         <div class="table-wrap">
           <table>
             <thead>
               <tr>
-                <th>Short code</th>
+                <th>Short link</th>
                 <th>Destination</th>
                 <th class="num">Clicks</th>
                 <th>Created</th>
@@ -72,7 +73,7 @@
               </tr>
             </thead>
             <tbody id="links-body">
-              <tr><td colspan="4" class="empty">Loading…</td></tr>
+              <tr><td colspan="5" class="empty">Loading…</td></tr>
             </tbody>
           </table>
         </div>
@@ -81,10 +82,10 @@
 
     <footer>
       <span id="api-status" class="status checking">Checking API…</span>
+      <p>AWS Serverless · API Gateway + Lambda + DynamoDB</p>
     </footer>
-  </div>
 
   <script src="config.js?v=3"></script>
-  <script src="app.js?v=3"></script>
+  <script src="app.js?v=alpine2"></script>
 </body>
 </html>

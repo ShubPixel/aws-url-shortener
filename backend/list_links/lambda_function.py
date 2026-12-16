@@ -1,6 +1,6 @@
 """GET /api/links
 
-Returns the 20 most recent links using the "links-by-date" GSI.
+Returns only anonymous statistics for the 20 most recent links.
 Runtime: Python 3.12   Dependencies: boto3 (provided by Lambda).
 """
 
@@ -19,25 +19,12 @@ dynamodb = boto3.resource("dynamodb")
 table = dynamodb.Table(TABLE_NAME)
 
 
-def resolve_base_url(event: dict) -> str:
-    ctx = event.get("requestContext") or {}
-    domain = ctx.get("domainName")
-    if domain:
-        stage = ctx.get("stage")
-        if stage and stage != "$default":
-            return f"https://{domain}/{stage}"
-        return f"https://{domain}"
-    host = (event.get("headers") or {}).get("host")
-    if host:
-        return f"https://{host}"
-    return os.environ.get("BASE_URL", "").rstrip("/")
-
-
 def respond(status: int, payload: dict) -> dict:
     return {
         "statusCode": status,
         "headers": {
             "Content-Type": "application/json",
+            "Cache-Control": "no-store",
             "Access-Control-Allow-Origin": "*",
         },
         "body": json.dumps(payload),
@@ -49,20 +36,18 @@ def lambda_handler(event, context):
         result = table.query(
             IndexName="links-by-date",
             KeyConditionExpression=Key("entity").eq("LINK"),
+            ProjectionExpression="stats_id, created_at, clicks",
             ScanIndexForward=False,  # newest first
             Limit=20,
         )
         items = result.get("Items", [])
-        base_url = resolve_base_url(event)
         print(json.dumps({"event": "links_listed", "count": len(items)}))
         return respond(
             200,
             {
                 "items": [
                     {
-                        "short_url": f"{base_url}/{item['short_code']}",
-                        "code": item["short_code"],
-                        "original_url": item["original_url"],
+                        "stats_id": item.get("stats_id"),
                         "created_at": item.get("created_at", ""),
                         "clicks": int(item.get("clicks", 0)),
                     }

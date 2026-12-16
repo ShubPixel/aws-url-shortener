@@ -134,7 +134,8 @@ Table: `url-shortener`
 
 | Attribute | Type | Key / role | Example |
 |---|---|---|---|
-| `short_code` | String | Partition key | `bp3mTZ3` |
+| `short_code` | String | Partition key | `aB3xK` |
+| `stats_id` | String | Independent random ID for public statistics | `ae48c22594003deabba57112f90b910c` |
 | `entity` | String | GSI partition key (constant) | `LINK` |
 | `created_at` | String | GSI sort key (ISO-8601 UTC) | `2026-12-04T04:44:05+00:00` |
 | `original_url` | String | Payload | `https://www.wikipedia.org/...` |
@@ -148,7 +149,8 @@ Example item:
 
 ```json
 {
-  "short_code": "bp3mTZ3",
+  "short_code": "aB3xK",
+  "stats_id": "ae48c22594003deabba57112f90b910c",
   "entity": "LINK",
   "original_url": "https://www.wikipedia.org/wiki/URL_shortening",
   "created_at": "2026-12-04T04:44:05+00:00",
@@ -164,14 +166,22 @@ Example item:
 |---|---|---|---|
 | `POST` | `/shorten` | `{"url": "https://..."}` | `201` + short URL JSON |
 | `GET` | `/{code}` | path parameter | `302` + `Location` header |
-| `GET` | `/api/links` | — | `200` + 20 newest links + totals |
+| `GET` | `/api/links` | — | `200` + statistics for the 20 newest links + totals |
+| `GET` | `/` | — | `302` to the dashboard on AWS |
+
+The public list returns only `stats_id`, `created_at` and `clicks` for each
+row. The creating tab matches those IDs to its own creation responses. Other
+rows show masked URLs and no copy or open controls. A shared short URL still
+redirects normally.
 
 Example successful creation:
 
 ```json
 {
-  "short_url": "https://s.example.com/aB3xK",
+  "short_url": "https://s.zyv.abrdns.com/aB3xK",
   "code": "aB3xK",
+  "stats_id": "ae48c22594003deabba57112f90b910c",
+  "created_at": "2026-12-04T04:44:05+00:00",
   "original_url": "https://www.wikipedia.org/wiki/URL_shortening"
 }
 ```
@@ -227,7 +237,7 @@ undercounted. `302` ensures every click reaches Lambda.
 Generated links use this project's own short hostname, for example:
 
 ```
-https://s.example.com/aB3xK
+https://s.zyv.abrdns.com/aB3xK
 ```
 
 The code is 5 base62 characters, and clicks go directly to our `GET /{code}`
@@ -376,19 +386,19 @@ The application successfully:
 The public frontend is reachable from Chrome at:
 
 ```
-http://url-shorter-123456789012-us-east-1.s3-website-us-east-1.amazonaws.com
+https://s.zyv.abrdns.com/
 ```
 
 and the API at:
 
 ```
-https://s.example.com
+https://s.zyv.abrdns.com
 ```
 
 A generated short link, for example:
 
 ```
-https://s.example.com/aB3xK
+https://s.zyv.abrdns.com/aB3xK
 ```
 
 which is served by our own redirect Lambda with no intermediate service.

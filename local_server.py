@@ -38,6 +38,10 @@ STATIC_FILES = {
     "/": "index.html",
     "/index.html": "index.html",
     "/styles.css": "styles.css",
+    "/alpine.css": "alpine.css",
+    "/manrope.ttf": "manrope.ttf",
+    "/lake.jpg": "lake.jpg",
+    "/aws-logo.png": "aws-logo.png",
     "/app.js": "app.js",
     "/config.js": "config.js",
 }
@@ -71,6 +75,8 @@ def init_db() -> None:
             )
             """
         )
+        if "stats_id" not in {r["name"] for r in conn.execute("PRAGMA table_info(links)")}:
+            conn.execute("ALTER TABLE links ADD COLUMN stats_id TEXT")
 
 
 def now_iso() -> str:
@@ -197,19 +203,23 @@ class Handler(BaseHTTPRequestHandler):
             return
         url = url.strip()
 
+        stats_id = secrets.token_hex(16)
+        created_at = now_iso()
         for _ in range(5):
             code = new_code()
             try:
                 with db() as conn:
                     conn.execute(
-                        "INSERT INTO links (short_code, original_url, created_at, clicks) "
-                        "VALUES (?, ?, ?, 0)",
-                        (code, url, now_iso()),
+                        "INSERT INTO links (short_code, original_url, created_at, stats_id) "
+                        "VALUES (?, ?, ?, ?)",
+                        (code, url, created_at, stats_id),
                     )
                 self.send_json(
                     201,
                     {
                         "short_url": f"{self.public_base()}/{code}",
+                        "stats_id": stats_id,
+                        "created_at": created_at,
                         "code": code,
                         "original_url": url,
                     },
@@ -223,19 +233,16 @@ class Handler(BaseHTTPRequestHandler):
     def handle_list_links(self) -> None:
         with db() as conn:
             rows = conn.execute(
-                "SELECT short_code, original_url, created_at, clicks "
+                "SELECT stats_id, created_at, clicks "
                 "FROM links ORDER BY created_at DESC LIMIT 20"
             ).fetchall()
             totals = conn.execute(
                 "SELECT COUNT(*) AS links, COALESCE(SUM(clicks), 0) AS clicks FROM links"
             ).fetchone()
 
-        base = self.public_base()
         items = [
             {
-                "short_url": f"{base}/{row['short_code']}",
-                "code": row["short_code"],
-                "original_url": row["original_url"],
+                "stats_id": row["stats_id"],
                 "created_at": row["created_at"],
                 "clicks": row["clicks"],
             }

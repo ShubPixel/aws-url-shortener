@@ -1,6 +1,10 @@
 # URL Shorter — AWS Serverless
 
-A complete URL shortener built for the AWS college assignment.
+Create short links and track clicks with an AWS serverless backend and an Alpine glass dashboard.
+
+[Live demo](https://s.zyv.abrdns.com/) · [Presentation (PDF)](URL_Shorter_Presentation.pdf) · [PowerPoint](URL_Shorter_Presentation.pptx)
+
+![Alpine dashboard showing masked recent links and click counts](website_screenshot.png)
 
 - **Local mode** runs instantly in Chrome at `http://localhost:8000` (zero dependencies).
 - **AWS mode** deploys the same frontend + API to a public link with one command.
@@ -14,6 +18,36 @@ API Gateway (HTTP API)
    ├── Lambda: redirect         ──► DynamoDB
    └── Lambda: list_links       ──► DynamoDB (GSI: links-by-date)
 ```
+
+---
+
+## Live deployment
+
+| Item | Value |
+|---|---|
+| **Dashboard** | https://s.zyv.abrdns.com/ (redirects to the S3 website) |
+| **API endpoint** | https://s.zyv.abrdns.com |
+| Region | us-east-1 (N. Virginia) |
+| CloudFormation stack | `url-shorter` |
+
+### Why links are direct
+
+Everything is served by this project's own AWS resources. When you shorten a
+link, the API returns a URL on our own short hostname:
+
+```
+https://s.zyv.abrdns.com/{code}
+```
+
+Clicking it goes straight to our `GET /{code}` Lambda, which responds with a
+`302` to the original URL. No third-party shortener is involved.
+
+The short hostname `s.zyv.abrdns.com` is a free DNS zone that CNAMEs to an API
+Gateway custom domain backed by a free ACM certificate. The code itself is
+**5 characters**, so a link is only about 30 characters — shorter than a typical
+long URL. Every valid URL is shortened, even a fairly short one. The only
+exception is a link that already belongs to this service: pasting one of our own
+short links returns it unchanged instead of shortening it a second time.
 
 ---
 
@@ -31,7 +65,7 @@ url-shorter/
 │   └── list_links/lambda_function.py
 ├── frontend/
 │   ├── index.html
-│   ├── styles.css
+│   ├── alpine.css
 │   ├── app.js
 │   └── config.js                # API base URL (empty = same origin / local)
 ├── REPORT.md                    # Ready-to-submit project report
@@ -42,7 +76,9 @@ url-shorter/
 
 ## 1. Run locally (works right now, no AWS account needed)
 
-Requirements: **Python 3.9+** (3.12 recommended).
+Requirements: **Python 3.10+** (3.12 recommended). Run the commands from the
+repository root. For SQLite mode, keep `window.API_BASE = "";` in
+`frontend/config.js`. Deployment replaces it with the AWS endpoint.
 
 ### Option A — one command
 
@@ -60,7 +96,11 @@ Then open **http://localhost:8000** in Chrome.
 
 What you get:
 - Shorten form, copy button, click counter
-- Recent-links table
+- Recent links show counts and dates to everyone. Only the creating tab shows
+  the URLs and copy/open controls. A direct reload can recover this tab's links
+  via a 30-second sessionStorage handoff. A fresh visit starts masked.
+  `GET /api/links` returns a random `stats_id`, date and click count per row,
+  never a redirect code or destination. Previously shared short links still work.
 - Same API contract as the AWS deployment
 - Data stored in `data/shortener.db`
 
@@ -124,9 +164,9 @@ python setup_aws_credentials.py
 You can also double-click **`setup_aws_credentials.cmd`**.
 
 It asks for the access key, secret key, optional session token, and region, then
-saves them to `~\.aws\credentials`.
+saves them to `~/.aws/credentials`.
 
-> This machine's PowerShell execution policy is `Restricted`, so
+> If your PowerShell execution policy is `Restricted`,
 > `.\setup_aws_credentials.ps1` will be refused. Use the Python helper or the
 > `.cmd` launcher instead.
 
@@ -201,7 +241,8 @@ Short links then look like `https://s.example.com/aB3xK`.
 
 | Method | Path | Body / params | Success response |
 |---|---|---|---|
-| `POST` | `/shorten` | `{"url":"https://..."}` | `201` `{"short_url","code","original_url"}` |
+| `POST` | `/shorten` | `{"url":"https://..."}` | `201` with `short_url`, `code`, `original_url`, `stats_id`, `created_at` |
+| `GET` | `/` | — | `302` to the S3 dashboard on AWS |
 | `GET` | `/{code}` | — | `302` with `Location: <original url>` |
 | `GET` | `/api/links` | — | `200` `{"items":[...],"count","total_clicks"}` |
 
@@ -237,6 +278,7 @@ maximum 2048 characters.
 | Attribute | Type | Role |
 |---|---|---|
 | `short_code` | String | Partition key |
+| `stats_id` | String | Random ID for matching statistics to a link in the creating tab |
 | `entity` | String | Constant `LINK`, GSI partition key |
 | `created_at` | String (ISO-8601) | GSI sort key |
 | `original_url` | String | Destination |
@@ -250,13 +292,13 @@ GSI `links-by-date` = (`entity`, `created_at`) → newest-first listing without 
 
 | Symptom | Cause / fix |
 |---|---|
-| `python` not found | Install Python from python.org and select Add to PATH
+| `python` not found | Install Python from python.org and select “Add to PATH” |
 | `Port 8000 already in use` | Another copy is running. `Get-Process python \| Stop-Process` or `$env:PORT=8001; python local_server.py` |
 | `aws` / `sam` not recognized | Install via winget, then reopen the terminal |
 | `No valid AWS credentials` | Run `aws configure` |
 | `AccessDenied` during deploy | The IAM user lacks permissions; use an admin user for the lab |
-| Website shows 403 | Check the public website bucket policy |
-| API unreachable | `frontend/config.js` has the wrong URL; re-run `deploy.ps1` |
+| Website shows 403 | Check the static website bucket policy |
+| Website loads but “API unreachable” | Check `frontend/config.js` and the API deployment |
 | Browser blocks the request (CORS) | CORS is enabled in the template; confirm the deployed stage is `$default` |
 | Lambda errors | CloudWatch → Log groups → `/aws/lambda/url-shorter-*` |
 

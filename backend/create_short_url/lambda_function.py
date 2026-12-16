@@ -54,6 +54,7 @@ def respond(status: int, payload: dict) -> dict:
         "statusCode": status,
         "headers": {
             "Content-Type": "application/json",
+            "Cache-Control": "no-store",
             "Access-Control-Allow-Origin": "*",
         },
         "body": json.dumps(payload),
@@ -124,6 +125,9 @@ def lambda_handler(event, context):
             },
         )
 
+    # Public statistics can be matched locally without publishing a redirect code.
+    stats_id = secrets.token_hex(16)
+    created_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
     for _ in range(5):
         code = new_code()
         short_url = f"{base_url}/{code}"
@@ -134,7 +138,8 @@ def lambda_handler(event, context):
                     "short_code": code,
                     "entity": "LINK",  # GSI partition key for listing
                     "original_url": url,
-                    "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                    "stats_id": stats_id,
+                    "created_at": created_at,
                     "clicks": 0,
                 },
                 ConditionExpression="attribute_not_exists(short_code)",
@@ -143,9 +148,7 @@ def lambda_handler(event, context):
                 json.dumps(
                     {
                         "event": "link_created",
-                        "code": code,
-                        "short_url": short_url,
-                        "original_url": url,
+                        "stats_id": stats_id,
                     }
                 )
             )
@@ -153,6 +156,8 @@ def lambda_handler(event, context):
                 201,
                 {
                     "short_url": short_url,
+                    "stats_id": stats_id,
+                    "created_at": created_at,
                     "code": code,
                     "original_url": url,
                 },
