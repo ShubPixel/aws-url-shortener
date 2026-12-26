@@ -2,7 +2,7 @@
 
 Create short links and track clicks with an AWS serverless backend and an Alpine glass dashboard.
 
-[Live demo](https://s.zyv.abrdns.com/) · [Presentation (PDF)](URL_Shorter_Presentation.pdf) · [PowerPoint](URL_Shorter_Presentation.pptx)
+[Presentation (PDF)](URL_Shorter_Presentation.pdf) · [PowerPoint](URL_Shorter_Presentation.pptx)
 
 ![Alpine dashboard showing masked recent links and click counts](website_screenshot.png)
 
@@ -21,33 +21,14 @@ API Gateway (HTTP API)
 
 ---
 
-## Live deployment
+## How short links work
 
-| Item | Value |
-|---|---|
-| **Dashboard** | https://s.zyv.abrdns.com/ (redirects to the S3 website) |
-| **API endpoint** | https://s.zyv.abrdns.com |
-| Region | us-east-1 (N. Virginia) |
-| CloudFormation stack | `url-shorter` |
+The local server uses `http://localhost:8000`. On AWS, the API Gateway endpoint
+or a configured custom domain serves short links such as `https://s.example.com/aB3xK`.
+The domains in these instructions are examples. Use the URLs from your deployment.
 
-### Why links are direct
-
-Everything is served by this project's own AWS resources. When you shorten a
-link, the API returns a URL on our own short hostname:
-
-```
-https://s.zyv.abrdns.com/{code}
-```
-
-Clicking it goes straight to our `GET /{code}` Lambda, which responds with a
-`302` to the original URL. No third-party shortener is involved.
-
-The short hostname `s.zyv.abrdns.com` is a free DNS zone that CNAMEs to an API
-Gateway custom domain backed by a free ACM certificate. The code itself is
-**5 characters**, so a link is only about 30 characters — shorter than a typical
-long URL. Every valid URL is shortened, even a fairly short one. The only
-exception is a link that already belongs to this service: pasting one of our own
-short links returns it unchanged instead of shortening it a second time.
+`GET /{code}` returns a `302` redirect to the original URL. The AWS handler
+recognizes existing short links on the same host and returns them unchanged.
 
 ---
 
@@ -78,7 +59,7 @@ url-shorter/
 
 Requirements: **Python 3.10+** (3.12 recommended). Run the commands from the
 repository root. For SQLite mode, keep `window.API_BASE = "";` in
-`frontend/config.js`. Deployment replaces it with the AWS endpoint.
+`frontend/config.js`. Deployment generates a separate copy for S3.
 
 ### Option A — one command
 
@@ -151,30 +132,19 @@ python -m pip install --user awscli
 
 ### 2.2 Configure credentials
 
-**Normal AWS account**
+Keep credentials outside the repository. Prefer temporary credentials and a
+least-privilege AWS CLI profile. If your CLI is already configured, skip the helper.
 
-1. AWS Console → IAM → Users → your user → **Security credentials**
-2. **Create access key** → choose **Command Line Interface (CLI)**
-3. Run the helper (recommended — this works even when PowerShell scripts are blocked):
+For a new local default profile, run:
 
 ```powershell
 python setup_aws_credentials.py
 ```
 
-You can also double-click **`setup_aws_credentials.cmd`**.
-
-It asks for the access key, secret key, optional session token, and region, then
-saves them to `~/.aws/credentials`.
-
-> If your PowerShell execution policy is `Restricted`,
-> `.\setup_aws_credentials.ps1` will be refused. Use the Python helper or the
-> `.cmd` launcher instead.
-
-Or use the CLI directly:
-
-```powershell
-python -m awscli configure
-```
+The `.cmd` and `.ps1` launchers use the same Python helper. It hides all key
+and token prompts and writes to `~/.aws/credentials` and `~/.aws/config`.
+It asks before replacing existing files. To keep other profiles, cancel and
+use the AWS CLI to manage your profile instead.
 
 **AWS Academy Learner Lab**
 
@@ -183,11 +153,7 @@ python -m awscli configure
 3. Run `python setup_aws_credentials.py` and paste all three
 4. Use region `us-east-1`
 
-Check it works:
-
-```powershell
-python -m awscli sts get-caller-identity
-```
+The helper verifies access without printing the account identity.
 
 > Academy credentials expire after a few hours. If deployment suddenly returns
 > `ExpiredToken`, refresh the credentials and run `.\deploy.cmd` again.
@@ -198,26 +164,20 @@ python -m awscli sts get-caller-identity
 .\deploy.cmd
 ```
 
-`deploy.cmd` runs PowerShell with `-ExecutionPolicy Bypass`, so it works even on
-this machine's `Restricted` policy. You can also double-click it.
+`deploy.cmd` runs PowerShell with `-ExecutionPolicy Bypass` for that process.
 
 The script will:
 
 1. Validate credentials
 2. Create an S3 artifact bucket and upload the three Lambda packages
 3. Deploy a CloudFormation stack with DynamoDB, API Gateway, Lambdas, S3, and a CloudWatch alarm
-4. Write the API base (default: the stack's API URL, or `-ApiBase` when set) into `frontend/config.js`
-5. Upload the frontend to S3
+4. Generate `config.js` in a temporary folder with the stack's API URL or `-ApiBase`
+5. Upload only the files listed in `publish_frontend.ps1` and the generated config to S3
 6. Print and open the public website URL
 
-At the end you will see something like:
-
-```
-Deployment complete
- Open in Chrome : http://url-shorter-123456789012-us-east-1.s3-website-us-east-1.amazonaws.com
- API endpoint   : https://abc123xyz.execute-api.us-east-1.amazonaws.com
- Frontend API   : https://abc123xyz.execute-api.us-east-1.amazonaws.com
-```
+Deployment output includes resource URLs that can contain an AWS account ID.
+Keep the output private. The website, its assets and the API base are public.
+Never put keys, tokens or private query strings in those files or URLs.
 
 Use the **Website URL** in Chrome. To use the short hostname, pass the custom
 domain explicitly:
@@ -296,9 +256,9 @@ GSI `links-by-date` = (`entity`, `created_at`) → newest-first listing without 
 | `Port 8000 already in use` | Another copy is running. `Get-Process python \| Stop-Process` or `$env:PORT=8001; python local_server.py` |
 | `aws` / `sam` not recognized | Install via winget, then reopen the terminal |
 | `No valid AWS credentials` | Run `aws configure` |
-| `AccessDenied` during deploy | The IAM user lacks permissions; use an admin user for the lab |
+| `AccessDenied` during deploy | Review the denied operation and grant only the required permissions |
 | Website shows 403 | Check the static website bucket policy |
-| Website loads but “API unreachable” | Check `frontend/config.js` and the API deployment |
+| Website loads but “API unreachable” | Check the deployed `config.js` and the API deployment |
 | Browser blocks the request (CORS) | CORS is enabled in the template; confirm the deployed stage is `$default` |
 | Lambda errors | CloudWatch → Log groups → `/aws/lambda/url-shorter-*` |
 
@@ -322,13 +282,18 @@ alarm at $1 as a safety net.
 ## 7. Security notes
 
 - IAM: each Lambda has scoped DynamoDB permissions (via `DynamoDBCrudPolicy`).
-- Secrets: never commit `.aws/credentials`; this project contains none.
+- Never commit credentials, `.env` files, databases, AWS output, or logs. Review
+  `git diff --cached` before pushing. Ignore rules do not protect tracked files.
+- The database stores full destination URLs. Anyone with a short link can see
+  its destination. Avoid signed links, password resets and other private URLs.
+- The upload list applies to new uploads. Check existing S3 objects separately.
+  Keep Lambda folders free of local data; CloudFormation packages their contents.
 - Input: URLs are validated (scheme + host + length) before storage.
 - Open redirects are inherent to URL shorteners; for production add a domain
   allow-list, authentication on `POST /shorten`, API Gateway throttling, and WAF.
 - The S3 bucket is intentionally public-read for static hosting. Short links
   are HTTPS through API Gateway. A branded HTTPS dashboard would need a custom
-  domain (and CloudFront, currently blocked until AWS verifies the account).
+  domain and CloudFront.
 
 See **REPORT.md** for the full assignment write-up (architecture, testing,
 cost analysis, future scope).

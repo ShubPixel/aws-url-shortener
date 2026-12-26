@@ -9,13 +9,16 @@ Works for normal AWS accounts and for AWS Academy Learner Lab accounts
 
 import getpass
 import os
+import subprocess
 import sys
+import warnings
 
 
-def ask(label: str, secret: bool = False) -> str:
-    if secret:
+def ask_secret(label: str) -> str:
+    # Never fall back to visible input when there is no interactive terminal.
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", getpass.GetPassWarning)
         return getpass.getpass(label).strip()
-    return input(label).strip()
 
 
 def main() -> int:
@@ -23,19 +26,28 @@ def main() -> int:
     print("Paste the values when prompted. Secret input is hidden.")
     print()
 
-    access_key = ask("Access Key ID: ")
-    secret_key = ask("Secret Access Key (hidden): ", secret=True)
-    token = ask("Session Token (hidden, press Enter if none): ", secret=True)
-    region = ask("Region [us-east-1]: ") or "us-east-1"
+    try:
+        access_key = ask_secret("Access Key ID (hidden): ")
+        secret_key = ask_secret("Secret Access Key (hidden): ")
+        token = ask_secret("Session Token (hidden, press Enter if none): ")
+    except (getpass.GetPassWarning, EOFError):
+        print("Run this helper in an interactive terminal.", file=sys.stderr)
+        return 1
+    region = input("Region [us-east-1]: ").strip() or "us-east-1"
 
     if not access_key or not secret_key:
         print("ERROR: access key and secret key are required.", file=sys.stderr)
         return 1
 
     aws_dir = os.path.join(os.path.expanduser("~"), ".aws")
-    os.makedirs(aws_dir, exist_ok=True)
+    os.makedirs(aws_dir, mode=0o700, exist_ok=True)
 
     cred_path = os.path.join(aws_dir, "credentials")
+    config_path = os.path.join(aws_dir, "config")
+    if any(os.path.exists(path) for path in (cred_path, config_path)):
+        print("This replaces both AWS files, including all saved profiles.")
+        if input("Type REPLACE to continue, or press Enter to cancel: ") != "REPLACE":
+            return 1
     lines = [
         "[default]",
         f"aws_access_key_id = {access_key}",
@@ -43,37 +55,38 @@ def main() -> int:
     ]
     if token:
         lines.append(f"aws_session_token = {token}")
-    with open(cred_path, "w", encoding="ascii") as fh:
+    with open(cred_path, "w", encoding="ascii",
+              opener=lambda path, flags: os.open(path, flags, 0o600)) as fh:
+        if os.name != "nt":
+            os.chmod(cred_path, 0o600)
         fh.write("\n".join(lines) + "\n")
 
-    config_path = os.path.join(aws_dir, "config")
     with open(config_path, "w", encoding="ascii") as fh:
         fh.write(f"[default]\nregion = {region}\noutput = json\n")
 
     # Lock the files down to the current user on Windows.
     if os.name == "nt":
         try:
-            import subprocess
-
             subprocess.run(
                 ["icacls", cred_path, "/inheritance:r", "/grant:r", f"{os.getlogin()}:F"],
-                check=False,
+                check=True,
                 capture_output=True,
             )
-        except Exception:
-            pass
+        except (OSError, subprocess.CalledProcessError):
+            print("Could not restrict access to the AWS credentials file. Check its permissions.", file=sys.stderr)
+            return 1
 
     print()
-    print(f"Saved credentials to {aws_dir}")
+    print("Saved credentials in the local AWS profile.")
     print("Verifying identity...")
     print()
 
-    import subprocess
-
     result = subprocess.run(
         [sys.executable, "-m", "awscli", "sts", "get-caller-identity"],
-        text=True,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
     )
+    print("Identity verified." if result.returncode == 0 else "AWS verification failed. Check your CLI and credentials.")
     return result.returncode
 
 

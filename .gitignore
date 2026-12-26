@@ -6,15 +6,40 @@ venv/
 
 # Local database
 data/
+*.db
+*.db-*
+*.sqlite*
+*.log
 
 # AWS SAM
 .aws-sam/
 samconfig.toml
+.packaged.yaml
+samconfig.*.toml
+samconfig.yaml
+
+# Machine-specific credentials, environment and signing material
+.aws/
+.env
+.env.*
+!.env.example
+credentials
+credentials.*
+*accessKeys*.csv
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.tfstate*
+*.local.*
+*.bak
+*.zip
+*.har
 
 # OS / editor
 .DS_Store
 Thumbs.db
 .vscode/
 .idea/
-.packaged.yaml
-credentials.txt

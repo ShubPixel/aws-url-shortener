@@ -2,9 +2,6 @@
 
 **Course:** Cloud Computing / AWS Laboratory
 **Project title:** URL Shorter — A Serverless URL Shortening Service on AWS
-**Student name:** ______________________
-**Roll number:** ______________________
-**Date:** ______________________
 
 ---
 
@@ -178,7 +175,7 @@ Example successful creation:
 
 ```json
 {
-  "short_url": "https://s.zyv.abrdns.com/aB3xK",
+  "short_url": "https://s.example.com/aB3xK",
   "code": "aB3xK",
   "stats_id": "ae48c22594003deabba57112f90b910c",
   "created_at": "2026-12-04T04:44:05+00:00",
@@ -234,10 +231,10 @@ undercounted. `302` ensures every click reaches Lambda.
 
 ### 8.4 Link format and short inputs
 
-Generated links use this project's own short hostname, for example:
+Generated links use the configured API hostname, for example:
 
 ```
-https://s.zyv.abrdns.com/aB3xK
+https://s.example.com/aB3xK
 ```
 
 The code is 5 base62 characters, and clicks go directly to our `GET /{code}`
@@ -265,14 +262,14 @@ this update is logged but does not block the redirect.
 `template.yaml` (AWS SAM) declares the table, API, three functions, S3 bucket,
 bucket policy, IAM policies and a CloudWatch alarm. `deploy.ps1` runs
 `aws cloudformation package` and `aws cloudformation deploy`, then injects the
-API URL into `frontend/config.js` and uploads the frontend with `aws s3 sync`.
+API URL into a temporary copy of `config.js` and uploads the frontend with `aws s3 sync`.
 
 ### 8.7 Local development mode
 
 `local_server.py` implements the same API contract with Python's standard
 library and SQLite, so the frontend can be demonstrated without an AWS account.
 The frontend is origin-agnostic: `config.js` is empty for local mode and is
-rewritten with the API Gateway URL for cloud mode.
+generated separately with the API Gateway URL for cloud mode.
 
 ---
 
@@ -310,15 +307,10 @@ Location: https://www.wikipedia.org/wiki/URL_shortening
 Content-Length: 0
 ```
 
-### 9.4 Screenshots to attach
+### 9.4 Demonstration data
 
-1. S3 bucket with static website hosting enabled
-2. API Gateway routes (`POST /shorten`, `GET /{code}`, `GET /api/links`)
-3. Lambda function list and code
-4. DynamoDB table item showing `clicks`
-5. Frontend in Chrome with a generated short link
-6. CloudWatch logs for a request
-7. CloudFormation stack status `CREATE_COMPLETE`
+Use example links and masked screenshots. Keep AWS console screenshots,
+logs, account identifiers and real destination URLs out of the repository.
 
 ---
 
@@ -383,25 +375,9 @@ The application successfully:
 - validates input and returns appropriate error codes,
 - runs both locally and on AWS from a single codebase.
 
-The public frontend is reachable from Chrome at:
-
-```
-https://s.zyv.abrdns.com/
-```
-
-and the API at:
-
-```
-https://s.zyv.abrdns.com
-```
-
-A generated short link, for example:
-
-```
-https://s.zyv.abrdns.com/aB3xK
-```
-
-which is served by our own redirect Lambda with no intermediate service.
+Use `http://localhost:8000` for a local demonstration. After an AWS deployment,
+open the website URL printed by the deployment script. A short link on an
+example custom domain looks like `https://s.example.com/aB3xK`.
 
 All ten test cases pass in both local and deployed modes.
 
@@ -414,8 +390,7 @@ All ten test cases pass in both local and deployed modes.
 3. **Authentication** — Amazon Cognito to restrict link creation.
 4. **Analytics** — store per-click metadata (referrer, country, device) and
    build dashboards with QuickSight.
-5. **HTTPS dashboard / branded domain** - CloudFront is blocked until the
-   AWS account is verified; afterwards add CloudFront + ACM + Route 53.
+5. **HTTPS dashboard / branded domain** - use CloudFront, ACM and Route 53.
 6. **QR codes** — generate a QR image for each short link.
 7. **Rate limiting / WAF** — protect the creation endpoint from abuse.
 8. **CI/CD** — GitHub Actions pipeline running `cloudformation deploy` on every merge.

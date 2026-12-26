@@ -11,7 +11,7 @@
 # (Route 53 Domains creates the zone automatically).
 #
 # Usage:
-#   .\setup_custom_domain.ps1 -Domain cloverurl.com
+#   .\setup_custom_domain.ps1 -Domain example.com
 
 param(
     [Parameter(Mandatory = $true)][string]$Domain,
@@ -92,7 +92,7 @@ $existing = @(Aws-Json @("acm", "list-certificates", "--region", "us-east-1", "-
 $certArn = $null
 if ($existing.Count -gt 0 -and $existing[0]) {
     $certArn = $existing[0].CertificateArn
-    Write-Host "Reusing certificate: $certArn"
+    Write-Host "Reusing certificate."
 } else {
     $req = Aws-Json @(
         "acm", "request-certificate",
@@ -103,7 +103,7 @@ if ($existing.Count -gt 0 -and $existing[0]) {
     )
     if (-not $req) { Fail "Could not request the ACM certificate." }
     $certArn = $req.CertificateArn
-    Write-Host "Created certificate: $certArn"
+    Write-Host "Created certificate."
 }
 
 # Publish the DNS validation records.
@@ -271,12 +271,9 @@ Write-Host "www record -> CloudFront" -ForegroundColor Green
 
 # --- Point the frontend at the custom API domain ------------------------- #
 Write-Host ""
-Write-Host "Updating frontend/config.js..." -ForegroundColor Yellow
-$configContent = "window.API_BASE = `"https://$Domain`";`n"
-$utf8NoBom = New-Object System.Text.UTF8Encoding($false)
-[System.IO.File]::WriteAllText((Join-Path $PWD "frontend\config.js"), $configContent, $utf8NoBom)
-Run-Aws @("s3", "sync", "frontend", "s3://$bucket", "--delete", "--region", $Region)
-if ($LASTEXITCODE -ne 0) { Fail "S3 upload failed." }
+Write-Host "Updating public frontend..." -ForegroundColor Yellow
+. "$PSScriptRoot\publish_frontend.ps1"
+Publish-Frontend -Bucket $bucket -Region $Region -ApiBase "https://$Domain"
 
 Write-Host ""
 Write-Host "============================================================" -ForegroundColor Green

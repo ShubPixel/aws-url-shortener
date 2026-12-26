@@ -108,8 +108,13 @@ class Handler(BaseHTTPRequestHandler):
     server_version = "UrlShorterLocal/1.0"
 
     # -- logging ---------------------------------------------------------- #
-    def log_message(self, fmt, *args):  # noqa: A003
-        sys.stdout.write("[%s] %s\n" % (self.log_date_time_string(), fmt % args))
+    def log_request(self, code="-", size="-"):
+        # Request paths can contain short codes or private query parameters.
+        sys.stdout.write(f"[{self.log_date_time_string()}] HTTP {code}\n")
+
+    def log_error(self, fmt, *args):
+        # BaseHTTPRequestHandler errors can include the raw request line.
+        sys.stderr.write("HTTP request failed\n")
 
     # -- response helpers -------------------------------------------------- #
     def _cors_headers(self) -> None:
@@ -288,7 +293,7 @@ def main() -> int:
     print("=" * 58)
     print("  URL Shorter - local server")
     print(f"  Open in Chrome:  http://localhost:{PORT}")
-    print(f"  Database:        {DB_PATH}")
+    print("  Database:        data/shortener.db")
     print("  Press Ctrl+C to stop.")
     print("=" * 58)
     try:

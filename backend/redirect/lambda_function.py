@@ -41,11 +41,11 @@ def lambda_handler(event, context):
     try:
         item = table.get_item(Key={"short_code": code}).get("Item")
     except ClientError as exc:
-        print("DynamoDB get_item error:", exc)
+        print("DynamoDB get_item error:", exc.response["Error"]["Code"])
         return {"statusCode": 500, "body": "Database error"}
 
     if not item:
-        print(json.dumps({"event": "redirect_not_found", "code": code}))
+        print(json.dumps({"event": "redirect_not_found"}))
         return {
             "statusCode": 404,
             "headers": {"Content-Type": "application/json"},
@@ -61,17 +61,9 @@ def lambda_handler(event, context):
         )
     except ClientError as exc:
         # A failed counter update should never block the redirect.
-        print("DynamoDB click update error:", exc)
+        print("DynamoDB click update error:", exc.response["Error"]["Code"])
 
-    print(
-        json.dumps(
-            {
-                "event": "redirect",
-                "code": code,
-                "target": item["original_url"],
-            }
-        )
-    )
+    print(json.dumps({"event": "redirect"}))
     return {
         "statusCode": 302,
         "headers": {

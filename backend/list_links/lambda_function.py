@@ -58,5 +58,5 @@ def lambda_handler(event, context):
             },
         )
     except ClientError as exc:
-        print("DynamoDB query error:", exc)
+        print("DynamoDB query error:", exc.response["Error"]["Code"])
         return respond(500, {"error": "Database error"})

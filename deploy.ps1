@@ -45,12 +45,11 @@ if ($LASTEXITCODE -ne 0) {
 Write-Host "Checking AWS credentials..." -ForegroundColor Yellow
 $identityJson = Run-Aws @("sts", "get-caller-identity", "--output", "json") 2>&1
 if ($LASTEXITCODE -ne 0) {
-    Write-Host $identityJson
     Fail "No valid AWS credentials. Run .\setup_aws_credentials.ps1 or: python -m awscli configure"
 }
 $identity = $identityJson | ConvertFrom-Json
 $accountId = $identity.Account
-Write-Host "Account: $accountId  Identity: $($identity.Arn)" -ForegroundColor Green
+Write-Host "AWS identity verified." -ForegroundColor Green
 
 if ([string]::IsNullOrWhiteSpace($Region)) {
     $configured = Run-Aws @("configure", "get", "region") 2>$null
@@ -66,7 +65,7 @@ Write-Host ""
 
 # --- Artifact bucket for the Lambda zip files ---------------------------- #
 $artifactBucket = "url-shorter-artifacts-$accountId-$Region"
-Write-Host "Checking artifact bucket: $artifactBucket" -ForegroundColor Yellow
+Write-Host "Checking artifact bucket..." -ForegroundColor Yellow
 Run-Aws @("s3api", "head-bucket", "--bucket", $artifactBucket, "--region", $Region) *> $null
 if ($LASTEXITCODE -ne 0) {
     Write-Host "Creating artifact bucket..." -ForegroundColor Yellow
@@ -130,30 +129,9 @@ if (-not $apiUrl -or -not $bucket) {
 
 # --- Point the frontend at the API and upload it ------------------------- #
 if ([string]::IsNullOrWhiteSpace($ApiBase)) { $ApiBase = $apiUrl }
-Write-Host "Configuring frontend API base: $ApiBase" -ForegroundColor Yellow
-$configContent = "window.API_BASE = `"$ApiBase`";`n"
-$utf8NoBom = New-Object System.Text.UTF8Encoding($false)
-[System.IO.File]::WriteAllText((Join-Path $PWD "frontend\config.js"), $configContent, $utf8NoBom)
-
 Write-Host "Uploading frontend to S3..." -ForegroundColor Yellow
-Run-Aws @(
-    "s3", "sync", "frontend", "s3://$bucket", "--delete",
-    "--cache-control", "no-cache",
-    "--region", $Region
-)
-if ($LASTEXITCODE -ne 0) { Fail "S3 upload failed." }
-
-# The HTML shell and runtime config must always be revalidated.
-Run-Aws @(
-    "s3", "cp", "frontend\index.html", "s3://$bucket/index.html",
-    "--cache-control", "no-cache", "--content-type", "text/html; charset=utf-8",
-    "--region", $Region
-)
-Run-Aws @(
-    "s3", "cp", "frontend\config.js", "s3://$bucket/config.js",
-    "--cache-control", "no-cache", "--content-type", "application/javascript; charset=utf-8",
-    "--region", $Region
-)
+. "$PSScriptRoot\publish_frontend.ps1"
+Publish-Frontend -Bucket $bucket -Region $Region -ApiBase $ApiBase
 
 
 # --- Done ---------------------------------------------------------------- #

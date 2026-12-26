@@ -144,14 +144,7 @@ def lambda_handler(event, context):
                 },
                 ConditionExpression="attribute_not_exists(short_code)",
             )
-            print(
-                json.dumps(
-                    {
-                        "event": "link_created",
-                        "stats_id": stats_id,
-                    }
-                )
-            )
+            print(json.dumps({"event": "link_created"}))
             return respond(
                 201,
                 {
@@ -165,7 +158,7 @@ def lambda_handler(event, context):
         except ClientError as exc:
             if exc.response["Error"]["Code"] == "ConditionalCheckFailedException":
                 continue  # collision, try another code
-            print("DynamoDB error:", exc)
+            print("DynamoDB error:", exc.response["Error"]["Code"])
             return respond(500, {"error": "Database error"})
 
     return respond(500, {"error": "Could not generate a unique code"})
